@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>식판 일지 - 급식 및 구내식당 영양소 계산기</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons (아이콘 라이브러리) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+            background-color: #0c0c0e; /* 깊은 짙은 회색 배경 */
+            color: #f4f4f5;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        /* 서클 프로그레스 애니메이션 */
+        .circle-progress {
+            transition: stroke-dashoffset 0.5s ease-out;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- 알림 메시지용 토스트 (alert 대체) -->
+    <div id="toast" class="fixed top-5 right-5 z-50 transform translate-y-[-20px] opacity-0 pointer-events-none transition-all duration-300 bg-zinc-900 border border-amber-500/30 text-amber-400 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs">
+        <i data-lucide="alert-circle" class="w-4 h-4 text-amber-400"></i>
+        <span id="toast-message" class="font-medium">안내 메시지</span>
+    </div>
+
+    <!-- 헤더 영역 -->
+    <header class="border-b border-white/10 bg-zinc-950/70 backdrop-blur-md sticky top-0 z-50 px-4 py-4 md:px-8">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
+                    <i data-lucide="utensils"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        식판 일지 <span class="text-xs font-normal px-2.5 py-0.5 bg-zinc-800 text-zinc-300 rounded-full border border-white/5">수신 데이터 전용</span>
+                    </h1>
+                    <p class="text-xs text-zinc-400 mt-0.5">전송된 오늘 나의 배식 정보가 반영되었습니다. 섭취 비율을 조절하여 실시간 영양을 분석하세요.</p>
+                </div>
+            </div>
+            
+            <!-- 사용자 프로필 설정 (권장 섭취량 기준 계산용) -->
+            <div class="flex items-center gap-2 bg-zinc-900/90 border border-white/10 rounded-xl p-1.5 text-xs">
+                <span class="text-zinc-400 pl-2 pr-1">나의 프로필 기준:</span>
+                <select id="user-profile" onchange="updateTargetAndVisuals()" class="bg-zinc-800 text-white rounded-lg px-2 py-1 outline-none border border-white/10 focus:border-emerald-500 cursor-pointer">
+                    <option value="student_m" selected>남학생 (청소년 한 끼 권장량)</option>
+                    <option value="student_f">여학생 (청소년 한 끼 권장량)</option>
+                    <option value="adult_m">남성 성인 (직장인 한 끼 권장량)</option>
+                    <option value="adult_f">여성 성인 (직장인 한 끼 권장량)</option>
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 레이아웃 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 왼쪽 영역: 가이드 (4/12) -->
+        <section class="lg:col-span-4 flex flex-col gap-6">
+            
+            <!-- 급식 건강 도우미 가이드 -->
+            <div class="bg-zinc-900/60 border border-white/10 rounded-2xl p-5 text-xs text-zinc-400 leading-relaxed space-y-4">
+                <div class="flex gap-2 items-center text-emerald-400 font-semibold border-b border-white/5 pb-2">
+                    <i data-lucide="lightbulb" class="w-4 h-4 shrink-0"></i>
+                    <span class="text-sm">구내식당 건강 정복 가이드</span>
+                </div>
+                <div class="space-y-3">
+                    <p>🥗 <strong class="text-zinc-200">식이섬유 먼저 드셔보세요</strong>: 샐러드나 나물 반찬을 주식(밥)보다 먼저 가볍게 섭취하면 급격한 혈당 상승을 조절하는 데 아주 좋습니다.</p>
+                    <p>🥚 <strong class="text-zinc-200">단백질은 알맞게 채워요</strong>: 고기, 생선 외에 계란찜, 순두부, 두부조림도 매우 훌륭한 단백질 공급원입니다.</p>
+                    <p>🍚 <strong class="text-zinc-200">슬라이더 세밀 조절 기능</strong>: 배식 상태에 맞춰 실제 드신 밥이나 면 등 탄수화물의 양을 50%나 150% 등으로 실시간 미세조정하며 조절해 보세요!</p>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 오른쪽 영역: 나의 식판 실시간 분석 (8/12) -->
+        <section class="lg:col-span-8 flex flex-col gap-6">
+
+            <!-- (1) 나의 가상 식판 (음식 목록 및 슬라이더) -->
+            <div class="bg-zinc-900/60 border border-white/10 rounded-2xl p-5 backdrop-blur-sm flex flex-col min-h-[320px]">
+                <div class="flex justify-between items-center mb-4 border-b border-white/5 pb-2">
+                    <h2 class="text-base font-semibold text-white flex items-center gap-2">
+                        <span class="w-1.5 h-4 bg-emerald-500 rounded-full"></span>
+                        나의 배식 식판
+                    </h2>
+                    <button onclick="clearPlate()" class="text-xs text-zinc-500 hover:text-red-400 transition-colors flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-white/5">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 식판 비우기
+                    </button>
+                </div>
+
+                <!-- 식판 아이템 리스트 -->
+                <div class="flex-1 space-y-3 pr-1 overflow-y-auto max-h-[240px]" id="plate-items-container">
+                    <!-- 비어있을 때 메시지 -->
+                    <div id="empty-plate-msg" class="h-full py-12 flex flex-col items-center justify-center text-center text-zinc-500">
+                        <i data-lucide="soup" class="w-10 h-10 mb-2 stroke-[1.2] text-zinc-600 animate-bounce"></i>
+                        <p class="text-sm font-medium text-zinc-400">식판에 담긴 음물이 없습니다.</p>
+                        <p class="text-xs text-zinc-600 mt-1">배식 시스템으로부터 전송된 데이터가 없습니다.</p>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                    <span>💡 각 음식 오른쪽 슬라이더로 <strong>실제 섭취 비중</strong>을 반영하세요.</span>
+                    <span class="font-semibold text-zinc-400" id="plate-count-summary">담긴 메뉴: 0개</span>
+                </div>
+            </div>
+
+            <!-- (2) 실시간 영양소 대시보드 (원형 차트 & 바 그래프) -->
+            <div class="bg-zinc-900/60 border border-white/10 rounded-2xl p-5 backdrop-blur-sm">
+                <h2 class="text-base font-semibold text-white mb-5 flex items-center gap-2">
+                    <span class="w-1.5 h-4 bg-emerald-500 rounded-full"></span>
+                    실시간 영양소 섭취 분석
+                </h2>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                    
+                    <!-- 왼쪽 5칸: 칼로리 원형 차트 & 비율 분석 -->
+                    <div class="md:col-span-5 flex flex-col items-center justify-center bg-zinc-950/40 border border-white/5 rounded-xl p-4">
+                        <div class="relative w-36 h-36">
+                            <!-- SVG 이중 서클 -->
+                            <svg class="w-full h-full" viewBox="0 0 100 100">
+                                <circle cx="50" cy="50" r="40" stroke="rgba(255,255,255,0.05)" stroke-width="8" fill="transparent"/>
+                                <circle id="kcal-gauge" cx="50" cy="50" r="40" stroke="#10b981" stroke-width="8" fill="transparent"
+                                        stroke-dasharray="251.2" stroke-dashoffset="251.2" class="circle-progress" stroke-linecap="round"/>
+                            </svg>
+                            <!-- 도넛 내 텍스트 -->
+                            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                                <span class="text-2xl font-bold text-white tracking-tight" id="summary-kcal">0</span>
+                                <span class="text-[10px] text-zinc-400 uppercase tracking-widest">Kcal 섭취</span>
+                            </div>
+                        </div>
+
+                        <!-- 3대 영양소 칼로리 실시간 점유비율 표시 -->
+                        <div class="w-full mt-4 space-y-1 text-xs">
+                            <div class="flex justify-between text-zinc-400">
+                                <span>탄수화물 에너지 비율</span>
+                                <span class="font-semibold text-amber-400" id="ratio-carb">0%</span>
+                            </div>
+                            <div class="flex justify-between text-zinc-400">
+                                <span>단백질 에너지 비율</span>
+                                <span class="font-semibold text-teal-400" id="ratio-protein">0%</span>
+                            </div>
+                            <div class="flex justify-between text-zinc-400">
+                                <span>지방 에너지 비율</span>
+                                <span class="font-semibold text-rose-400" id="ratio-fat">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 오른쪽 7칸: 하루(한 끼) 기준 영양소 만족도 그래프 -->
+                    <div class="md:col-span-7 space-y-4">
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-xs">
+                                <span class="text-zinc-300 font-medium">총 칼로리 (Kcal)</span>
+                                <span class="text-zinc-400"><strong class="text-emerald-400" id="bar-kcal-val">0</strong> / <span id="target-kcal-val">800</span> kcal (<span id="pct-kcal">0%</span>)</span>
+                            </div>
+                            <div class="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-white/5">
+                                <div id="bar-kcal" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-xs">
+                                <span class="text-zinc-300 font-medium">탄수화물 (Carbs)</span>
+                                <span class="text-zinc-400"><strong class="text-amber-400" id="bar-carb-val">0g</strong> / <span id="target-carb-val">110</span>g (<span id="pct-carb">0%</span>)</span>
+                            </div>
+                            <div class="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-white/5">
+                                <div id="bar-carb" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-xs">
+                                <span class="text-zinc-300 font-medium">단백질 (Protein)</span>
+                                <span class="text-zinc-400"><strong class="text-teal-400" id="bar-protein-val">0g</strong> / <span id="target-protein-val">25</span>g (<span id="pct-protein">0%</span>)</span>
+                            </div>
+                            <div class="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-white/5">
+                                <div id="bar-protein" class="h-full bg-teal-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-xs">
+                                <span class="text-zinc-300 font-medium">지방 (Fat)</span>
+                                <span class="text-zinc-400"><strong class="text-rose-400" id="bar-fat-val">0g</strong> / <span id="target-fat-val">20</span>g (<span id="pct-fat">0%</span>)</span>
+                            </div>
+                            <div class="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-white/5">
+                                <div id="bar-fat" class="h-full bg-rose-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- 영양 종합 평가 알림판 -->
+                        <div class="bg-zinc-950/60 rounded-xl p-3 border border-white/5 text-xs text-zinc-400 flex items-start gap-2.5 mt-2" id="nutrition-feedback">
+                            <i data-lucide="info" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                            <p id="feedback-text">아직 식판에 얹어진 영양소가 부족합니다.</p>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- 푸터 영역 -->
+    <footer class="border-t border-white/10 bg-zinc-950/90 py-6 px-4 text-center text-xs text-zinc-600 mt-auto">
+        <p>© 2026 식판 일지 (Plate Log). 구내식당 및 학교급식 영양 균형 자가 계산 시스템</p>
+        <p class="mt-1 text-[10px] text-zinc-700">본 사이트의 영양 기준량 정보는 한국인 영양소 섭취기준을 토대로 한 끼 권장 범위로 구성한 수치입니다.</p>
+    </footer>
+
+    <!-- 자바스크립트 로직 -->
+    <script>
+        // --- 1. 권장 섭취 목표량 테이블 (한 끼 기준 환산치) ---
+        const targetProfiles = {
+            student_m: { kcal: 850, carb: 120, protein: 27, fat: 23 },
+            student_f: { kcal: 700, carb: 100, protein: 22, fat: 20 },
+            adult_m: { kcal: 800, carb: 110, protein: 25, fat: 22 },
+            adult_f: { kcal: 650, carb: 90, protein: 20, fat: 18 }
+        };
+
+        // --- 2. 상태 관리 변수 ---
+        // 자동으로 식탁 데이터 전송 수신된 상태를 모사한 기본 오늘 배식 목록 데이터
+        let myPlate = [
+            { id: "auto_rice", name: "흑미잡곡밥", kcal: 310, carb: 66, protein: 7, fat: 2, portion: 1.0 },
+            { id: "auto_soup", name: "돈육짜글이찌개", kcal: 180, carb: 8, protein: 14, fat: 10, portion: 1.0 },
+            { id: "auto_main", name: "갈릭 치킨데리야끼", kcal: 290, carb: 12, protein: 24, fat: 15, portion: 1.0 },
+            { id: "auto_sub", name: "부추계란말이 (2구)", kcal: 110, carb: 1, protein: 9, fat: 8, portion: 1.0 },
+            { id: "auto_green", name: "참깨소스 연두부 샐러드", kcal: 75, carb: 5, protein: 6, fat: 3.5, portion: 1.0 }
+        ];
+        
+        let currentTargets = { ...targetProfiles.student_m }; // 기본값 남학생
+
+        // --- 3. 초기 실행 ---
+        window.onload = function() {
+            lucide.createIcons();
+            updateTargetAndVisuals();
+            renderPlate();
+            calculateNutrition();
+        };
+
+        // --- 4. 식판 핸들링 함수 ---
+
+        // 식판 비우기
+        function clearPlate() {
+            if (myPlate.length === 0) return;
+            myPlate = [];
+            renderPlate();
+            calculateNutrition();
+            showToast("식판을 비웠습니다.");
+        }
+
+        // 식판에서 특정 음식 제거
+        function removeFromPlate(id) {
+            const found = myPlate.find(item => item.id === id);
+            const name = found ? found.name : "음식";
+            myPlate = myPlate.filter(item => item.id !== id);
+            renderPlate();
+            calculateNutrition();
+            showToast(`[${name}]을 식판에서 제외했습니다.`);
+        }
+
+        // 식판 특정 음식 비율(portion) 변경
+        function updatePortion(id, value) {
+            const item = myPlate.find(i => i.id === id);
+            if (item) {
+                item.portion = parseFloat(value);
+                const valLabel = document.getElementById(`portion-lbl-${id}`);
+                if (valLabel) {
+                    valLabel.innerText = Math.round(item.portion * 100) + "%";
+                }
+                calculateNutrition();
+            }
+        }
+
+        // 식판 화면 렌더링
+        function renderPlate() {
+            const container = document.getElementById('plate-items-container');
+            const emptyMsg = document.getElementById('empty-plate-msg');
+            const summaryLabel = document.getElementById('plate-count-summary');
+
+            const itemNodes = container.querySelectorAll('.plate-active-item');
+            itemNodes.forEach(node => node.remove());
+
+            if (myPlate.length === 0) {
+                emptyMsg.style.display = 'flex';
+                summaryLabel.innerText = "담긴 메뉴: 0개";
+                return;
+            }
+
+            emptyMsg.style.display = 'none';
+            summaryLabel.innerText = `담긴 메뉴: ${myPlate.length}개`;
+
+            myPlate.forEach(item => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = "plate-active-item p-3.5 bg-zinc-950/80 border border-white/5 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all";
+                
+                const calculatedKcal = Math.round(item.kcal * item.portion);
+
+                itemDiv.innerHTML = `
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-white">${item.name}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-white/5" id="portion-lbl-${item.id}">${Math.round(item.portion * 100)}% 섭취</span>
+                        </div>
+                        <div class="text-[10px] text-zinc-500 mt-1 flex flex-wrap gap-2">
+                            <span>실제량: ${calculatedKcal}kcal</span>
+                            <span>•</span>
+                            <span>탄: ${Math.round(item.carb * item.portion * 10)/10}g</span>
+                            <span>•</span>
+                            <span>단: ${Math.round(item.protein * item.portion * 10)/10}g</span>
+                            <span>•</span>
+                            <span>지: ${Math.round(item.fat * item.portion * 10)/10}g</span>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center gap-3 shrink-0">
+                        <div class="flex items-center gap-2 bg-zinc-900 border border-white/5 rounded-lg px-2.5 py-1">
+                            <i data-lucide="scale" class="w-3 h-3 text-zinc-500"></i>
+                            <input type="range" min="0.0" max="2.0" step="0.1" value="${item.portion}" 
+                                   oninput="updatePortion('${item.id}', this.value)" 
+                                   class="w-24 accent-emerald-500 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer">
+                        </div>
+                        <button onclick="removeFromPlate('${item.id}')" class="p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(itemDiv);
+            });
+            lucide.createIcons();
+        }
+
+        // --- 5. 실시간 계산 및 시각화 업데이트 ---
+        
+        function updateTargetAndVisuals() {
+            const profileKey = document.getElementById('user-profile').value;
+            currentTargets = { ...targetProfiles[profileKey] };
+
+            document.getElementById('target-kcal-val').innerText = currentTargets.kcal;
+            document.getElementById('target-carb-val').innerText = currentTargets.carb;
+            document.getElementById('target-protein-val').innerText = currentTargets.protein;
+            document.getElementById('target-fat-val').innerText = currentTargets.fat;
+
+            calculateNutrition();
+        }
+
+        function calculateNutrition() {
+            let totalKcal = 0;
+            let totalCarb = 0;
+            let totalProtein = 0;
+            let totalFat = 0;
+
+            myPlate.forEach(item => {
+                totalKcal += item.kcal * item.portion;
+                totalCarb += item.carb * item.portion;
+                totalProtein += item.protein * item.portion;
+                totalFat += item.fat * item.portion;
+            });
+
+            totalKcal = Math.round(totalKcal);
+            totalCarb = Math.round(totalCarb * 10) / 10;
+            totalProtein = Math.round(totalProtein * 10) / 10;
+            totalFat = Math.round(totalFat * 10) / 10;
+
+            document.getElementById('summary-kcal').innerText = totalKcal;
+
+            const carbCal = totalCarb * 4;
+            const proteinCal = totalProtein * 4;
+            const fatCal = totalFat * 9;
+            const sumNutrientCal = carbCal + proteinCal + fatCal;
+
+            let carbPctRatio = 0;
+            let proteinPctRatio = 0;
+            let fatPctRatio = 0;
+
+            if (sumNutrientCal > 0) {
+                carbPctRatio = Math.round((carbCal / sumNutrientCal) * 100);
+                proteinPctRatio = Math.round((proteinCal / sumNutrientCal) * 100);
+                fatPctRatio = 100 - (carbPctRatio + proteinPctRatio);
+                if (fatPctRatio < 0) fatPctRatio = 0;
+            }
+
+            document.getElementById('ratio-carb').innerText = `${carbPctRatio}%`;
+            document.getElementById('ratio-protein').innerText = `${proteinPctRatio}%`;
+            document.getElementById('ratio-fat').innerText = `${fatPctRatio}%`;
+
+            const pctKcal = Math.min(100, Math.round((totalKcal / currentTargets.kcal) * 100));
+            const pctCarb = Math.min(100, Math.round((totalCarb / currentTargets.carb) * 100));
+            const pctProtein = Math.min(100, Math.round((totalProtein / currentTargets.protein) * 100));
+            const pctFat = Math.min(100, Math.round((totalFat / currentTargets.fat) * 100));
+
+            document.getElementById('bar-kcal-val').innerText = totalKcal;
+            document.getElementById('bar-carb-val').innerText = `${totalCarb}g`;
+            document.getElementById('bar-protein-val').innerText = `${totalProtein}g`;
+            document.getElementById('bar-fat-val').innerText = `${totalFat}g`;
+
+            document.getElementById('pct-kcal').innerText = `${pctKcal}%`;
+            document.getElementById('pct-carb').innerText = `${pctCarb}%`;
+            document.getElementById('pct-protein').innerText = `${pctProtein}%`;
+            document.getElementById('pct-fat').innerText = `${pctFat}%`;
+
+            document.getElementById('bar-kcal').style.width = `${pctKcal}%`;
+            document.getElementById('bar-carb').style.width = `${pctCarb}%`;
+            document.getElementById('bar-protein').style.width = `${pctProtein}%`;
+            document.getElementById('bar-fat').style.width = `${pctFat}%`;
+
+            const kcalCircle = document.getElementById('kcal-gauge');
+            const offset = 251.2 - (pctKcal / 100) * 251.2;
+            kcalCircle.style.strokeDashoffset = offset;
+
+            if (pctKcal >= 100) {
+                kcalCircle.setAttribute('stroke', '#ef4444');
+                document.getElementById('bar-kcal').className = "h-full bg-red-500 rounded-full transition-all duration-300";
+            } else if (pctKcal >= 80) {
+                kcalCircle.setAttribute('stroke', '#f59e0b');
+                document.getElementById('bar-kcal').className = "h-full bg-amber-500 rounded-full transition-all duration-300";
+            } else {
+                kcalCircle.setAttribute('stroke', '#10b981');
+                document.getElementById('bar-kcal').className = "h-full bg-emerald-500 rounded-full transition-all duration-300";
+            }
+
+            generateFeedback(totalKcal, pctKcal, carbPctRatio, proteinPctRatio, fatPctRatio);
+        }
+
+        // 맞춤 영양 피드백 작성 알고리즘
+        function generateFeedback(kcal, pctKcal, carbRatio, proteinRatio, fatRatio) {
+            const feedbackEl = document.getElementById('feedback-text');
+            
+            if (myPlate.length === 0) {
+                feedbackEl.innerHTML = "식판이 비어 있습니다. 배식 데이터를 대기하고 있습니다.";
+                return;
+            }
+
+            let advice = "";
+
+            if (pctKcal < 40) {
+                advice = "식판에 담긴 음식을 아주 많이 남기셨습니다. 균형 있는 성장과 에너지를 위해 조금만 더 섭취량을 늘리는 것을 추천드립니다.";
+            } else if (pctKcal > 115) {
+                advice = "섭취 칼로리가 목표 한 끼 기준치를 초과했습니다. 평소 식사 시 튀김류 반찬이나 고탄수화물 디저트를 조금 덜어두는 것도 좋은 조절 법입니다.";
+            } else {
+                advice = "매우 적절한 칼로리 분배를 유지하고 계십니다! ";
+                if (carbRatio > 70) {
+                    advice += "다만, 밥/면 등 탄수화물 비율이 다소 치우쳐 있습니다. 닭고기, 생선 혹은 두부와 같은 고단백질 찬을 늘려 섭취 비율의 밸런스를 맞추면 포만감이 더욱 오래 유지됩니다.";
+                } else if (proteinRatio < 15) {
+                    advice += "성장기나 근력 유지를 위해 단백질 비중을 높여보세요. 계란말이나 두부조림, 고기류 반찬 등을 식판에 조금 더 담는 것이 도움이 됩니다.";
+                } else if (fatRatio > 40) {
+                    advice += "튀김이나 고지방 육류 섭취 비중이 높아 지방 비율이 다소 높습니다. 다음 배식 땐 나물이나 채소 샐러드의 비중을 조금 더 높여보세요!";
+                } else {
+                    advice += "탄수화물, 단백질, 지방의 비율이 이상적인 황금비(탄 55-65%, 단 15-20%, 지 20-30%) 영역에 근접해 있습니다. 아주 건강한 배식 습관입니다!";
+                }
+            }
+            feedbackEl.innerHTML = advice;
+        }
+
+        // 커스텀 토스트 알림창 처리 (Browser Alert 배제)
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+
+            toastMsg.innerText = message;
+            toast.style.transform = 'translateY(0)';
+            toast.style.opacity = '1';
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.style.transform = 'translateY(-20px)';
+                toast.style.opacity = '0';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
